@@ -2,6 +2,17 @@ import * as THREE from 'three';
 import { POWER_UP_MAP } from '../data/economy';
 import { HoverboardDef, PowerUpType } from '../types/game';
 import { CollectibleKind } from '../engine/obstacleRenderer';
+import { createCoinEmblemTexture } from './threeUtils';
+
+let sharedCoinMaps: { map: THREE.CanvasTexture; bumpMap: THREE.CanvasTexture } | null = null;
+function getCoinMaps() {
+  if (!sharedCoinMaps) {
+    sharedCoinMaps = createCoinEmblemTexture();
+    sharedCoinMaps.map.userData.shared = true;
+    sharedCoinMaps.bumpMap.userData.shared = true;
+  }
+  return sharedCoinMaps;
+}
 
 function createDeckShapeGeometry(def: HoverboardDef): THREE.ExtrudeGeometry {
   const s = new THREE.Shape();
@@ -75,19 +86,19 @@ function createDeckShapeGeometry(def: HoverboardDef): THREE.ExtrudeGeometry {
   s.closePath();
 
   const geo = new THREE.ExtrudeGeometry(s, {
-    depth: 0.065,
+    depth: 0.068,
     bevelEnabled: true,
-    bevelThickness: 0.018,
-    bevelSize: 0.018,
+    bevelThickness: 0.02,
+    bevelSize: 0.02,
     bevelSegments: 2,
   });
   geo.rotateX(Math.PI / 2);
-  geo.translate(0, 0.04, 0);
+  geo.translate(0, 0.042, 0);
   return geo;
 }
 
 /**
- * Builds a distinct multi-part 3D hoverboard model for any of the 20 hoverboards.
+ * Builds a high-detail sculpted 3D hoverboard model for any of the 20 hoverboards.
  * Forward nose points toward -Z; tail thrusters point toward +Z.
  */
 export function buildHoverboard3D(def: HoverboardDef): THREE.Group {
@@ -97,130 +108,158 @@ export function buildHoverboard3D(def: HoverboardDef): THREE.Group {
   const isMetalDeck = def.rarity === 'legendary' || def.rarity === 'epic';
   const deckMat = new THREE.MeshPhysicalMaterial({
     color: v.deckColor,
-    roughness: isMetalDeck ? 0.22 : 0.34,
-    metalness: isMetalDeck ? 0.75 : 0.35,
-    clearcoat: 0.85,
-    clearcoatRoughness: 0.14,
+    roughness: isMetalDeck ? 0.2 : 0.3,
+    metalness: isMetalDeck ? 0.78 : 0.4,
+    clearcoat: 0.9,
+    clearcoatRoughness: 0.12,
   });
 
   const trimMat = new THREE.MeshStandardMaterial({
     color: v.trimColor,
-    roughness: 0.26,
-    metalness: 0.84,
+    roughness: 0.24,
+    metalness: 0.86,
   });
 
-  const gripMat = new THREE.MeshStandardMaterial({
-    color: '#111827',
-    roughness: 0.92,
-    metalness: 0.05,
+  const darkCarbonMat = new THREE.MeshStandardMaterial({
+    color: '#0f172a',
+    roughness: 0.86,
+    metalness: 0.15,
   });
 
   const glowMat = new THREE.MeshStandardMaterial({
     color: v.glowColor,
     emissive: new THREE.Color(v.glowColor),
-    emissiveIntensity: 0.85,
-    roughness: 0.2,
+    emissiveIntensity: 1.15,
+    roughness: 0.18,
     metalness: 0.2,
   });
 
   const thrusterMat = new THREE.MeshStandardMaterial({
     color: v.thrusterColor,
     emissive: new THREE.Color(v.thrusterColor),
-    emissiveIntensity: 1.0,
-    roughness: 0.18,
+    emissiveIntensity: 1.3,
+    roughness: 0.15,
   });
 
-  // 1. Custom shaped 3D deck body
+  // 1. Custom sculpted 3D deck body
   const deckGeo = createDeckShapeGeometry(def);
   const deckMesh = new THREE.Mesh(deckGeo, deckMat);
   deckMesh.castShadow = true;
   deckMesh.receiveShadow = true;
   group.add(deckMesh);
 
-  // 2. Metallic perimeter accent rails
+  // 2. Metallic perimeter chassis rails + glowing cyan/neon edge light conduits
+  const railX = v.deckShape === 'wide_cruiser' ? 0.35 : 0.245;
   for (const side of [-1, 1]) {
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.045, 1.05), trimMat);
-    rail.position.set(side * (v.deckShape === 'wide_cruiser' ? 0.34 : 0.24), 0.018, 0.04);
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.048, 1.06), trimMat);
+    rail.position.set(side * railX, 0.02, 0.04);
     rail.castShadow = true;
     group.add(rail);
+
+    const edgeLight = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.02, 0.98), glowMat);
+    edgeLight.position.set(side * (railX + 0.018), 0.022, 0.04);
+    group.add(edgeLight);
   }
 
-  // 3. Textured grip footpads (front and rear stance positions)
+  // 3. Textured ergonomic grip footpads + raised center spine rib
   for (const zPos of [-0.28, 0.24]) {
-    const pad = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.016, 0.28), gripMat);
-    pad.position.set(0, 0.062, zPos);
+    const pad = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.018, 0.29), darkCarbonMat);
+    pad.position.set(0, 0.064, zPos);
     pad.receiveShadow = true;
     group.add(pad);
   }
+  const spine = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.022, 1.16), trimMat);
+  spine.position.set(0, 0.066, 0.0);
+  group.add(spine);
 
-  // 4. Underside magnetic repulsor discs (2 discs under deck)
+  // 4. Underside magnetic repulsor discs + luminous plasma coils
   for (const zPos of [-0.36, 0.34]) {
-    const housing = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.04, 16), trimMat);
+    const housing = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.165, 0.042, 18), trimMat);
     housing.position.set(0, -0.048, zPos);
     group.add(housing);
 
-    const coil = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.105, 0.02, 16), glowMat);
+    const coil = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.022, 18), glowMat);
     coil.position.set(0, -0.066, zPos);
     group.add(coil);
+
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.155, 0.014, 8, 22), glowMat);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.set(0, -0.056, zPos);
+    group.add(ring);
   }
 
-  // 5. Rear thruster pods + glowing exhaust nozzles
-  const thrusterCount = def.rarity === 'legendary' || v.deckShape === 'split_tail' ? 2 : def.index % 2 === 0 ? 2 : 1;
+  // 5. Rear sculpted intake cowls + thruster pods + glowing exhaust cones
+  const thrusterCount =
+    def.rarity === 'legendary' || v.deckShape === 'split_tail' ? 2 : def.index % 2 === 0 ? 2 : 1;
   if (thrusterCount === 2) {
-    for (const side of [-0.14, 0.14]) {
-      const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 0.24, 12), trimMat);
+    for (const side of [-0.145, 0.145]) {
+      const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.058, 0.26, 14), trimMat);
       pod.rotation.x = Math.PI / 2;
-      pod.position.set(side, 0.025, 0.68);
+      pod.position.set(side, 0.026, 0.68);
       pod.castShadow = true;
       group.add(pod);
 
-      const nozzle = new THREE.Mesh(new THREE.ConeGeometry(0.048, 0.14, 12), thrusterMat);
+      const collar = new THREE.Mesh(new THREE.TorusGeometry(0.052, 0.012, 8, 16), glowMat);
+      collar.position.set(side, 0.026, 0.8);
+      group.add(collar);
+
+      const nozzle = new THREE.Mesh(new THREE.ConeGeometry(0.048, 0.17, 12), thrusterMat);
       nozzle.rotation.x = Math.PI / 2;
-      nozzle.position.set(side, 0.025, 0.84);
+      nozzle.position.set(side, 0.026, 0.87);
       group.add(nozzle);
     }
   } else {
-    const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.075, 0.26, 14), trimMat);
+    const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.078, 0.28, 14), trimMat);
     pod.rotation.x = Math.PI / 2;
-    pod.position.set(0, 0.025, 0.72);
+    pod.position.set(0, 0.026, 0.72);
     pod.castShadow = true;
     group.add(pod);
 
-    const nozzle = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.16, 12), thrusterMat);
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.068, 0.014, 8, 18), glowMat);
+    collar.position.set(0, 0.026, 0.85);
+    group.add(collar);
+
+    const nozzle = new THREE.Mesh(new THREE.ConeGeometry(0.062, 0.18, 12), thrusterMat);
     nozzle.rotation.x = Math.PI / 2;
-    nozzle.position.set(0, 0.025, 0.88);
+    nozzle.position.set(0, 0.026, 0.92);
     group.add(nozzle);
   }
 
-  // 6. Optional aerodynamic side stabilizers & shape-specific details
+  // 6. Aerodynamic side stabilizers & signature deck inlays
   if (v.hasSideFins) {
     for (const side of [-1, 1]) {
-      const fin = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.022, 0.34), trimMat);
-      fin.position.set(side * 0.33, 0.035, 0.36);
+      const fin = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.024, 0.36), trimMat);
+      fin.position.set(side * 0.34, 0.036, 0.36);
       fin.rotation.z = side * 0.24;
       fin.rotation.y = side * -0.18;
       fin.castShadow = true;
       group.add(fin);
+
+      const finTip = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.026, 0.34), glowMat);
+      finTip.position.set(side * 0.42, 0.056, 0.36);
+      finTip.rotation.z = side * 0.24;
+      finTip.rotation.y = side * -0.18;
+      group.add(finTip);
     }
   }
 
   if (v.hasHologramStrip) {
-    const strip = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.012, 1.12), glowMat);
-    strip.position.set(0, 0.068, -0.02);
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.014, 1.14), glowMat);
+    strip.position.set(0, 0.074, -0.02);
     group.add(strip);
   }
 
   if (v.deckShape === 'ring_hover' || v.deckShape === 'chrono_arc') {
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.018, 10, 24), glowMat);
     ring.rotation.x = Math.PI / 2;
-    ring.position.set(0, 0.072, 0.02);
+    ring.position.set(0, 0.074, 0.02);
     group.add(ring);
   }
 
   if (def.rarity === 'legendary') {
-    const noseFin = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.22, 6), trimMat);
+    const noseFin = new THREE.Mesh(new THREE.ConeGeometry(0.058, 0.24, 6), trimMat);
     noseFin.rotation.x = -Math.PI / 2;
-    noseFin.position.set(0, 0.045, -0.78);
+    noseFin.position.set(0, 0.046, -0.78);
     group.add(noseFin);
   }
 
@@ -228,7 +267,9 @@ export function buildHoverboard3D(def: HoverboardDef): THREE.Group {
 }
 
 /**
- * Builds crisp 3D collectibles (coins, keys, tokens, letter cubes, power-up capsules).
+ * Builds crisp commercial-grade 3D collectibles:
+ * - Star-embossed beveled gold coins (matching Reference Image 1)
+ * - Glowing cyan keys, faceted crystal energy tokens, letter cubes, and power-up capsules
  */
 export function buildCollectible3D(
   kind: CollectibleKind,
@@ -238,53 +279,76 @@ export function buildCollectible3D(
   const group = new THREE.Group();
 
   if (kind === 'coin') {
-    const goldMat = new THREE.MeshPhysicalMaterial({
-      color: '#f59e0b',
+    const coinMaps = getCoinMaps();
+
+    const rimMat = new THREE.MeshPhysicalMaterial({
+      color: '#fbbf24',
       metalness: 0.92,
-      roughness: 0.18,
-      clearcoat: 0.6,
-      emissive: new THREE.Color('#78350f'),
-      emissiveIntensity: 0.25,
+      roughness: 0.16,
+      clearcoat: 0.75,
+      emissive: new THREE.Color('#92400e'),
+      emissiveIntensity: 0.28,
     });
-    const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.09, 20), goldMat);
-    rim.rotation.x = Math.PI / 2;
-    rim.castShadow = true;
-    const inner = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.22, 0.22, 0.11, 16),
-      new THREE.MeshStandardMaterial({ color: '#fde047', metalness: 0.85, roughness: 0.22 })
+
+    const faceMat = new THREE.MeshPhysicalMaterial({
+      map: coinMaps.map,
+      bumpMap: coinMaps.bumpMap,
+      bumpScale: 0.032,
+      metalness: 0.88,
+      roughness: 0.18,
+      clearcoat: 0.8,
+      emissive: new THREE.Color('#78350f'),
+      emissiveIntensity: 0.24,
+    });
+
+    // Multi-material cylinder: [0] = milled gold rim, [1] & [2] = raised Star Emblem caps
+    const disc = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.36, 0.36, 0.088, 24),
+      [rimMat, faceMat, faceMat]
     );
-    inner.rotation.x = Math.PI / 2;
-    group.add(rim, inner);
+    disc.rotation.x = Math.PI / 2;
+    disc.castShadow = true;
+
+    // Raised beveled gold outer rim collar
+    const rimRing = new THREE.Mesh(new THREE.TorusGeometry(0.355, 0.028, 10, 24), rimMat);
+    group.add(disc, rimRing);
   } else if (kind === 'key') {
     const keyMat = new THREE.MeshPhysicalMaterial({
-      color: '#0ea5e9',
+      color: '#38bdf8',
       metalness: 0.88,
-      roughness: 0.2,
+      roughness: 0.18,
+      clearcoat: 0.85,
       emissive: new THREE.Color('#0284c7'),
-      emissiveIntensity: 0.45,
+      emissiveIntensity: 0.55,
     });
-    const bow = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.05, 10, 18), keyMat);
-    bow.position.y = 0.22;
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.44, 10), keyMat);
+    const bow = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.055, 10, 20), keyMat);
+    bow.position.y = 0.23;
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, 0.46, 12), keyMat);
     shaft.position.y = -0.1;
-    const tooth1 = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.055, 0.055), keyMat);
-    tooth1.position.set(0.08, -0.22, 0);
-    const tooth2 = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.055, 0.055), keyMat);
-    tooth2.position.set(0.06, -0.12, 0);
+    const tooth1 = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.06, 0.055), keyMat);
+    tooth1.position.set(0.085, -0.23, 0);
+    const tooth2 = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.06, 0.055), keyMat);
+    tooth2.position.set(0.065, -0.12, 0);
     group.add(bow, shaft, tooth1, tooth2);
   } else if (kind === 'token') {
     const crystalMat = new THREE.MeshPhysicalMaterial({
-      color: '#c026d3',
-      metalness: 0.35,
-      roughness: 0.15,
+      color: '#d946ef',
+      metalness: 0.4,
+      roughness: 0.12,
       clearcoat: 1.0,
       emissive: new THREE.Color('#a21caf'),
-      emissiveIntensity: 0.45,
+      emissiveIntensity: 0.6,
     });
-    const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), crystalMat);
+    const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.34, 0), crystalMat);
     const orbit = new THREE.Mesh(
-      new THREE.TorusGeometry(0.42, 0.03, 8, 22),
-      new THREE.MeshStandardMaterial({ color: '#f0abfc', metalness: 0.85, roughness: 0.2 })
+      new THREE.TorusGeometry(0.44, 0.032, 8, 24),
+      new THREE.MeshStandardMaterial({
+        color: '#f5d0fe',
+        metalness: 0.85,
+        roughness: 0.2,
+        emissive: new THREE.Color('#e879f9'),
+        emissiveIntensity: 0.45,
+      })
     );
     orbit.rotation.x = Math.PI / 3;
     group.add(core, orbit);
@@ -293,7 +357,10 @@ export function buildCollectible3D(
     canvas.width = 128;
     canvas.height = 128;
     const ctx = canvas.getContext('2d')!;
-    ctx.fillStyle = '#581c87';
+    const bg = ctx.createLinearGradient(0, 0, 128, 128);
+    bg.addColorStop(0, '#701a75');
+    bg.addColorStop(1, '#3b0764');
+    ctx.fillStyle = bg;
     ctx.fillRect(0, 0, 128, 128);
     ctx.strokeStyle = '#f472b6';
     ctx.lineWidth = 10;
@@ -305,36 +372,37 @@ export function buildCollectible3D(
     ctx.fillText(letter || 'N', 64, 68);
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
-    const mat = new THREE.MeshStandardMaterial({
+    const mat = new THREE.MeshPhysicalMaterial({
       map: tex,
-      roughness: 0.28,
-      metalness: 0.45,
-      emissive: new THREE.Color('#701a75'),
-      emissiveIntensity: 0.35,
+      roughness: 0.22,
+      metalness: 0.48,
+      clearcoat: 0.75,
+      emissive: new THREE.Color('#86198f'),
+      emissiveIntensity: 0.4,
     });
-    const box = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.54, 0.54), mat);
+    const box = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.56, 0.56), mat);
     box.castShadow = true;
     group.add(box);
   } else {
-    // Power-Up capsule with distinct accent ring
+    // Power-Up capsule with distinct orbiting plasma halo
     const pu = powerUpType ? POWER_UP_MAP[powerUpType] : undefined;
     const accent = pu?.accentColor || '#22d3ee';
     const baseCol = pu?.color || '#0284c7';
     const shell = new THREE.Mesh(
-      new THREE.CapsuleGeometry(0.24, 0.34, 8, 16),
+      new THREE.CapsuleGeometry(0.25, 0.36, 8, 18),
       new THREE.MeshPhysicalMaterial({
         color: baseCol,
-        roughness: 0.22,
-        metalness: 0.65,
-        clearcoat: 0.9,
+        roughness: 0.18,
+        metalness: 0.72,
+        clearcoat: 0.95,
       })
     );
     const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(0.36, 0.04, 8, 22),
+      new THREE.TorusGeometry(0.38, 0.042, 8, 24),
       new THREE.MeshStandardMaterial({
         color: accent,
         emissive: new THREE.Color(accent),
-        emissiveIntensity: 0.85,
+        emissiveIntensity: 1.0,
       })
     );
     ring.rotation.x = Math.PI / 2.4;

@@ -302,7 +302,7 @@ export interface PlayerStats {
   environmentsVisited: string[];
 }
 
-export type GraphicsQuality = 'high' | 'balanced';
+export type GraphicsQuality = 'high' | 'medium' | 'low';
 
 export interface GameSettings {
   language: Language;

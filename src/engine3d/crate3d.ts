@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CrateDef } from '../types/game';
+import { createTechCrateTextures } from './threeUtils';
 
 export interface CrateRig3D {
   root: THREE.Group;
@@ -11,8 +12,9 @@ export interface CrateRig3D {
 }
 
 /**
- * Builds a realistic multi-part 3D crate with metallic framing, mechanical locking
- * latches, rear hinges, an articulated pivoting lid, and internal energy reveal beam.
+ * Builds a high-detail armored 3D reward crate with beveled gunmetal framing,
+ * diagonal X-braced tech panels, glowing square energy core socket, mechanical locking
+ * latches, rear hinges, an articulated pivoting lid, and internal reveal beam.
  */
 export function buildCrate3D(def: CrateDef): CrateRig3D {
   const root = new THREE.Group();
@@ -20,29 +22,37 @@ export function buildCrate3D(def: CrateDef): CrateRig3D {
   const isGold = def.id === 'legendary_galaxy';
   const isEvent = def.id === 'special_event';
 
-  const bodyMat = new THREE.MeshStandardMaterial({
-    color: def.primaryColor,
-    roughness: isGold ? 0.25 : 0.42,
-    metalness: isGold ? 0.82 : 0.62,
+  const maps = createTechCrateTextures(def.primaryColor, def.glowColor);
+
+  const bodyMat = new THREE.MeshPhysicalMaterial({
+    map: maps.map,
+    emissiveMap: maps.emissiveMap,
+    emissive: new THREE.Color('#ffffff'),
+    emissiveIntensity: 0.95,
+    bumpMap: maps.bumpMap,
+    bumpScale: 0.03,
+    roughness: isGold ? 0.24 : 0.36,
+    metalness: isGold ? 0.8 : 0.58,
+    clearcoat: 0.45,
   });
 
   const frameMat = new THREE.MeshStandardMaterial({
-    color: isGold ? '#f59e0b' : isEvent ? '#f43f5e' : '#1e293b',
+    color: isGold ? '#f59e0b' : isEvent ? '#e11d48' : '#1e293b',
     roughness: 0.24,
     metalness: 0.88,
   });
 
   const latchMat = new THREE.MeshStandardMaterial({
     color: '#cbd5e1',
-    roughness: 0.22,
+    roughness: 0.2,
     metalness: 0.92,
   });
 
   const glowMat = new THREE.MeshStandardMaterial({
     color: def.glowColor,
     emissive: new THREE.Color(def.glowColor),
-    emissiveIntensity: 1.15,
-    roughness: 0.2,
+    emissiveIntensity: 1.35,
+    roughness: 0.16,
   });
 
   // 1. Lower Armored Crate Body (centered at bottom Y=0)
@@ -52,27 +62,30 @@ export function buildCrate3D(def: CrateDef): CrateRig3D {
   lowerBody.receiveShadow = true;
   root.add(lowerBody);
 
-  // Corner bumper columns
+  // Heavy beveled corner bumper columns + top/bottom armor rails
   for (const sx of [-0.72, 0.72]) {
     for (const sz of [-0.56, 0.56]) {
-      const bumper = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.92, 0.14), frameMat);
-      bumper.position.set(sx, 0.46, sz);
+      const bumper = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.94, 0.16), frameMat);
+      bumper.position.set(sx, 0.47, sz);
       bumper.castShadow = true;
       root.add(bumper);
     }
   }
+  const baseSkirt = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.12, 1.24), frameMat);
+  baseSkirt.position.y = 0.06;
+  baseSkirt.castShadow = true;
+  root.add(baseSkirt);
 
-  // Front recessed lock plate & glowing core emblem
-  const frontPlate = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.5, 0.08), frameMat);
-  frontPlate.position.set(0, 0.46, 0.58);
-  root.add(frontPlate);
+  // Front recessed lock plate & glowing square energy core socket (matches Ref 1)
+  const frontBezel = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.56, 0.07), frameMat);
+  frontBezel.position.set(0, 0.46, 0.585);
+  root.add(frontBezel);
 
-  const coreGlow = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), glowMat);
-  coreGlow.scale.set(1.2, 1.0, 0.45);
-  coreGlow.position.set(0, 0.46, 0.62);
+  const coreGlow = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.32, 0.075), glowMat);
+  coreGlow.position.set(0, 0.46, 0.605);
   root.add(coreGlow);
 
-  // Side accent trim strips
+  // Side accent glow strips
   for (const side of [-1, 1]) {
     const strip = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.14, 0.92), glowMat);
     strip.position.set(side * 0.75, 0.46, 0);
@@ -84,18 +97,18 @@ export function buildCrate3D(def: CrateDef): CrateRig3D {
   lidPivot.position.set(0, 0.88, -0.56);
   root.add(lidPivot);
 
-  const lidBase = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.26, 1.2), frameMat);
-  lidBase.position.set(0, 0.13, 0.56);
+  const lidBase = new THREE.Mesh(new THREE.BoxGeometry(1.54, 0.25, 1.22), frameMat);
+  lidBase.position.set(0, 0.125, 0.56);
   lidBase.castShadow = true;
   lidPivot.add(lidBase);
 
-  const lidCap = new THREE.Mesh(new THREE.BoxGeometry(1.26, 0.14, 0.94), bodyMat);
+  const lidCap = new THREE.Mesh(new THREE.BoxGeometry(1.28, 0.15, 0.96), bodyMat);
   lidCap.position.set(0, 0.31, 0.56);
   lidCap.castShadow = true;
   lidPivot.add(lidCap);
 
-  const lidCrest = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.05, 0.24), glowMat);
-  lidCrest.position.set(0, 0.39, 0.56);
+  const lidCrest = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.05, 0.26), glowMat);
+  lidCrest.position.set(0, 0.395, 0.56);
   lidPivot.add(lidCrest);
 
   // Rear metallic hinges

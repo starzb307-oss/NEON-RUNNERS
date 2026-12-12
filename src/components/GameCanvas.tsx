@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { Pause, Play, Shield, Sparkles, Volume2, VolumeX, Zap } from 'lucide-react';
+import { ArrowDown, ArrowUp, Coins, KeyRound, Pause, Play, Shield, Sparkles, Volume2, VolumeX, Zap } from 'lucide-react';
 import { CHARACTER_MAP } from '../data/characters';
 import { COLLECTIBLE_WORDS, POWER_UP_MAP } from '../data/economy';
 import { HOVERBOARD_MAP } from '../data/hoverboards';
@@ -10,7 +10,7 @@ import {
   buildCharacterRig3D,
   updateCharacterRigAnimation,
 } from '../engine3d/characterRig3d';
-import { Environment3D } from '../engine3d/environment3d';
+import { Environment3D, LANE_WIDTH_3D } from '../engine3d/environment3d';
 import { buildCollectible3D, buildHoverboard3D } from '../engine3d/hoverboard3d';
 import { buildObstacle3D } from '../engine3d/obstacle3d';
 import {
@@ -24,6 +24,7 @@ import { getHoverboardName, getWorldName, isRtl, tr } from '../i18n/translations
 import { audioManager } from '../services/audioManager';
 import {
   EnvironmentDef,
+  GraphicsQuality,
   ObstacleDef,
   PlayerSaveData,
   PowerUpType,
@@ -140,8 +141,8 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
     lastHudSync: 0,
     footstepTimer: 0,
     cameraX: 0,
-    cameraY: 4.5,
-    cameraFov: 56,
+    cameraY: 2.68,
+    cameraFov: 60,
   });
 
   // Keep muted state synced with settings
@@ -336,9 +337,15 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
     const rect = container.getBoundingClientRect();
     const initW = Math.max(320, Math.floor(rect.width));
     const initH = Math.max(480, Math.floor(rect.height));
-    const highQuality = save.settings.graphicsQuality === 'high' && !save.settings.performanceMode;
+    const effectiveQuality: GraphicsQuality = save.settings.performanceMode
+      ? 'low'
+      : save.settings.graphicsQuality;
+    const highQuality = effectiveQuality === 'high';
 
-    const bundle = createStudioRenderer(initW, initH, { highQuality });
+    const bundle = createStudioRenderer(initW, initH, {
+      highQuality,
+      shadows: effectiveQuality !== 'low',
+    });
     const { renderer, isSoftwareGl, maxAnisotropy, applyEnvironment } = bundle;
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';
@@ -348,12 +355,13 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
 
     const scene = new THREE.Scene();
     const envTex = applyEnvironment(scene);
-    const camera = new THREE.PerspectiveCamera(56, initW / initH, 0.2, 260);
-    camera.position.set(0, 4.5, 7.2);
-    camera.lookAt(0, 1.4, -18);
+    scene.environmentIntensity = 0.35;
+    const camera = new THREE.PerspectiveCamera(60, initW / initH, 0.2, 320);
+    camera.position.set(0, 2.68, 5.45);
+    camera.lookAt(0, 1.52, -24);
 
     // 1. Natural + Futuristic 3D World Environment
-    const environment3D = new Environment3D(scene, maxAnisotropy, highQuality);
+    const environment3D = new Environment3D(scene, maxAnisotropy, effectiveQuality);
 
     // 2. Player Character Rig + Equipped Hoverboard + Contact Shadow + Auras
     const playerContainer = new THREE.Group();
@@ -696,7 +704,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
                 // Blocked by solid front wall or tall side wall of truck/train!
                 obs.hit = true;
                 obs.active = false;
-                const px = (st.visualLane - 1) * 2.4;
+                const px = (st.visualLane - 1) * LANE_WIDTH_3D;
                 if (boostActive) {
                   st.obstaclesAvoided += 1;
                   spawnBurst3D(px, 1.1, 0, '#fb923c', 12);
@@ -788,7 +796,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
                 const playerMidY = st.jumpY + 0.85;
                 if (Math.abs(col.yOffset - playerMidY) < 1.25 || hasMagnet || hasAuto) {
                   col.collected = true;
-                  const cx = (col.lane - 1) * 2.4;
+                  const cx = (col.lane - 1) * LANE_WIDTH_3D;
                   const cy = col.yOffset;
                   if (col.kind === 'coin') {
                     st.coins += coinMult;
@@ -824,7 +832,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
                         st.wordBannerText = `${tr(lang, 'wordCompleteBanner')} ${wordObj.word} (+${wordObj.rewardCoins} / +${wordObj.rewardKeys}🔑)`;
                         st.wordBannerTimer = 2.6;
                         audioManager.playWordComplete();
-                        spawnBurst3D((st.visualLane - 1) * 2.4, st.jumpY + 1.2, 0, '#22d3ee', 20);
+                        spawnBurst3D((st.visualLane - 1) * LANE_WIDTH_3D, st.jumpY + 1.2, 0, '#22d3ee', 20);
 
                         st.activeWordIndex = (st.activeWordIndex + 1) % COLLECTIBLE_WORDS.length;
                         st.wordMask = new Array(
@@ -865,7 +873,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
                   if (!cleared) {
                     obs.hit = true;
                     obs.active = false;
-                    const px = (st.visualLane - 1) * 2.4;
+                    const px = (st.visualLane - 1) * LANE_WIDTH_3D;
                     if (boostActive) {
                       st.obstaclesAvoided += 1;
                       spawnBurst3D(px, st.jumpY + 1.0, 0, '#fb923c', 12);
@@ -942,7 +950,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
           entry = { defId: obs.def.id, mesh };
           activeObsMeshes.set(obs.id, entry);
         }
-        entry.mesh.position.set((obs.lane - 1) * 2.4, 0, obs.z);
+        entry.mesh.position.set((obs.lane - 1) * LANE_WIDTH_3D, 0, obs.z);
         // Subtle lateral tilt for moving drones/sweepers
         if (obs.def.id === 'security_drone_patrol') {
           entry.mesh.rotation.z = -obs.moveDir * 0.14;
@@ -967,12 +975,12 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
           activeColMeshes.set(col.id, entry);
         }
         const bob = Math.sin(st.time * 4.2 + col.id) * 0.11;
-        entry.mesh.position.set((col.lane - 1) * 2.4, col.yOffset + bob, col.z);
+        entry.mesh.position.set((col.lane - 1) * LANE_WIDTH_3D, col.yOffset + bob, col.z);
         entry.mesh.rotation.y = st.time * 2.8 + col.id * 0.5;
       }
 
       // 3. Player Character 12-State Animation & Positioning
-      const playerX = (st.visualLane - 1) * 2.4;
+      const playerX = (st.visualLane - 1) * LANE_WIDTH_3D;
       const laneVel = (st.visualLane - st.prevVisualLane) / Math.max(0.004, dt);
 
       let animState: CharacterAnimState3D = 'run';
@@ -1018,10 +1026,10 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
         magnetRing.scale.setScalar(pulse);
       }
 
-      // 4. Smooth Third-Person Chase Camera
-      const targetCamX = playerX * 0.56;
-      const targetCamY = 4.25 + st.jumpY * 0.62 - (st.landTimer > 0 ? 0.14 : 0);
-      const boostFov = (st.activePowerUps.energy_boost || 0) > 0 ? 64 : 56;
+      // 4. Cinematic Third-Person Chase Camera (Ref 1 heroic framing)
+      const targetCamX = playerX * 0.54;
+      const targetCamY = 2.68 + st.jumpY * 0.58 - (st.landTimer > 0 ? 0.12 : 0);
+      const boostFov = (st.activePowerUps.energy_boost || 0) > 0 ? 67 : 60;
       st.cameraX = THREE.MathUtils.damp(st.cameraX, targetCamX, 9, dt);
       st.cameraY = THREE.MathUtils.damp(st.cameraY, targetCamY, 10, dt);
       st.cameraFov = THREE.MathUtils.damp(st.cameraFov, boostFov, 6, dt);
@@ -1033,8 +1041,8 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
         shakeY = (Math.random() - 0.5) * st.shakeTimer * 0.65;
       }
 
-      camera.position.set(st.cameraX + shakeX, st.cameraY + shakeY, 7.2);
-      camera.lookAt(st.cameraX * 0.45, 1.35 + st.jumpY * 0.45, -18);
+      camera.position.set(st.cameraX + shakeX, st.cameraY + shakeY, 5.45);
+      camera.lookAt(st.cameraX * 0.45, 1.52 + st.jumpY * 0.42, -24);
       if (Math.abs(camera.fov - st.cameraFov) > 0.05) {
         camera.fov = st.cameraFov;
         camera.updateProjectionMatrix();
@@ -1044,7 +1052,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
       environment3D.sunLight.target.position.set(st.cameraX * 0.5, 0, -14);
       environment3D.sunLight.position.set(st.cameraX * 0.5 + 18, 28, 12);
 
-      // Render 3D scene
+      // Render 3D scene directly with hardware MSAA & calibrated ACES tone mapping
       renderer.render(scene, camera);
 
       // Throttled HUD sync (~12fps)
@@ -1134,66 +1142,78 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
         {/* Unobtrusive Top HUD (Solid/Translucent dark glass WITHOUT backdrop-blur over WebGL) */}
         <div className="pointer-events-none absolute inset-x-0 top-0 p-3 flex flex-col gap-2">
           <div className="flex items-start justify-between gap-2">
-            {/* Pause & Master Mute */}
-            <div className="pointer-events-auto flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => {
-                  audioManager.playClick();
-                  setPaused((p) => !p);
-                }}
-                aria-label={tr(lang, 'pause')}
-                className="w-10 h-10 rounded-xl bg-slate-950/85 border border-cyan-500/40 text-cyan-200 flex items-center justify-center hover:bg-slate-900 active:scale-95 transition"
-              >
-                <Pause className="w-5 h-5" />
-              </button>
-              <button
-                type="button"
-                onClick={toggleMute}
-                aria-label={tr(lang, 'masterMute')}
-                title={tr(lang, 'masterMute')}
-                className="w-10 h-10 rounded-xl bg-slate-950/85 border border-slate-700/80 text-slate-200 flex items-center justify-center hover:bg-slate-900 active:scale-95 transition"
-              >
-                {muted ? (
-                  <VolumeX className="w-4 h-4 text-rose-400" />
-                ) : (
-                  <Volume2 className="w-4 h-4 text-cyan-300" />
-                )}
-              </button>
-            </div>
-
-            {/* Score & Distance */}
-            <div className="bg-slate-950/85 border border-cyan-500/35 rounded-xl px-3.5 py-1.5 text-end">
-              <div className="font-mono-num text-lg font-bold text-white leading-tight">
-                {hud.score.toLocaleString()}
-              </div>
-              <div className="font-mono-num text-xs text-cyan-300 flex items-center justify-end gap-2">
-                <span>{hud.distance.toLocaleString()}m</span>
-                <span className="text-slate-500">·</span>
-                <span className="text-slate-200 font-sans truncate max-w-[130px]">{hud.envName}</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Currencies + Word Progress Row */}
-          <div className="flex items-center justify-between gap-2">
-            <div className="bg-slate-950/82 border border-fuchsia-500/35 rounded-lg px-2.5 py-1 flex items-center gap-1.5">
-              {hud.word.split('').map((ch, idx) => (
-                <span
-                  key={idx}
-                  className={`font-display text-xs font-bold w-4 text-center ${
-                    hud.mask[idx] ? 'text-fuchsia-300' : 'text-slate-500'
-                  }`}
+            {/* Pause & Master Mute + Currency Badges */}
+            <div className="flex flex-col gap-1.5 items-start">
+              <div className="pointer-events-auto flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    audioManager.playClick();
+                    setPaused((p) => !p);
+                  }}
+                  aria-label={tr(lang, 'pause')}
+                  className="w-10 h-10 rounded-xl bg-slate-950/85 border border-cyan-400/50 text-cyan-200 flex items-center justify-center hover:bg-slate-900 active:scale-95 transition shadow-md"
                 >
-                  {hud.mask[idx] ? ch : '_'}
-                </span>
-              ))}
+                  <Pause className="w-5 h-5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={toggleMute}
+                  aria-label={tr(lang, 'masterMute')}
+                  title={tr(lang, 'masterMute')}
+                  className="w-10 h-10 rounded-xl bg-slate-950/85 border border-slate-700/80 text-slate-200 flex items-center justify-center hover:bg-slate-900 active:scale-95 transition shadow-md"
+                >
+                  {muted ? (
+                    <VolumeX className="w-4 h-4 text-rose-400" />
+                  ) : (
+                    <Volume2 className="w-4 h-4 text-cyan-300" />
+                  )}
+                </button>
+              </div>
+
+              {/* Coins & Keys Sleek Counter Pills (Ref 1 Top-Left Style) */}
+              <div className="flex items-center gap-1.5">
+                <div className="bg-slate-950/85 border border-amber-400/45 rounded-lg px-2.5 py-1 flex items-center gap-1.5 font-mono-num text-xs shadow-md">
+                  <Coins className="w-3.5 h-3.5 text-amber-400" />
+                  <span className="text-white font-bold">{hud.coins.toLocaleString()}</span>
+                </div>
+                <div className="bg-slate-950/85 border border-cyan-400/45 rounded-lg px-2.5 py-1 flex items-center gap-1.5 font-mono-num text-xs shadow-md">
+                  <KeyRound className="w-3.5 h-3.5 text-cyan-300" />
+                  <span className="text-white font-bold">{hud.keys}</span>
+                </div>
+              </div>
             </div>
 
-            <div className="bg-slate-950/82 border border-amber-500/35 rounded-lg px-2.5 py-1 flex items-center gap-3 font-mono-num text-xs">
-              <span className="text-amber-300 font-bold">{hud.coins} C</span>
-              <span className="text-cyan-300 font-bold">{hud.keys} K</span>
-              <span className="text-fuchsia-300 font-bold">{hud.tokens} E</span>
+            {/* Score, Distance & Word Progress */}
+            <div className="flex flex-col items-end gap-1.5">
+              <div className="bg-slate-950/85 border border-cyan-500/40 rounded-xl px-3.5 py-1.5 text-end shadow-md">
+                <div className="font-mono-num text-lg font-bold text-white leading-tight">
+                  {hud.score.toLocaleString()}
+                </div>
+                <div className="font-mono-num text-xs text-cyan-300 flex items-center justify-end gap-2">
+                  <span>{hud.distance.toLocaleString()}m</span>
+                  <span className="text-slate-500">·</span>
+                  <span className="text-slate-200 font-sans truncate max-w-[125px]">{hud.envName}</span>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <div className="bg-slate-950/85 border border-fuchsia-500/40 rounded-lg px-2 py-1 font-mono-num text-xs text-fuchsia-300 font-bold">
+                  {hud.tokens} E
+                </div>
+                <div className="bg-slate-950/85 border border-fuchsia-500/35 rounded-lg px-2.5 py-1 flex items-center gap-1">
+                  {hud.word.split('').map((ch, idx) => (
+                    <span
+                      key={idx}
+                      className={`font-display text-xs font-bold w-3.5 text-center ${
+                        hud.mask[idx] ? 'text-fuchsia-300' : 'text-slate-500'
+                      }`}
+                    >
+                      {hud.mask[idx] ? ch : '_'}
+                    </span>
+                  ))}
+                </div>
+              </div>
             </div>
           </div>
 
@@ -1241,44 +1261,74 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
           </div>
         )}
 
-        {/* Bottom Hoverboard Activation Button */}
+        {/* Bottom Quick-Action Controls (Jump, Slide, Hoverboard — respects Left-Handed setting) */}
         <div
-          className={`pointer-events-none absolute bottom-4 inset-x-4 flex items-end ${
-            save.settings.leftHanded ? 'justify-start' : 'justify-end'
+          dir="ltr"
+          className={`pointer-events-none absolute bottom-4 inset-x-4 flex items-end justify-between ${
+            save.settings.leftHanded ? 'flex-row-reverse' : 'flex-row'
           }`}
         >
+          {/* Jump Quick Action Button */}
           <button
             type="button"
-            onClick={(e) => {
+            aria-label={tr(lang, 'jump')}
+            onPointerDown={(e) => {
               e.stopPropagation();
-              activateHoverboard();
+              triggerJump();
             }}
-            disabled={hud.hoverboardActiveSec > 0 || hud.hoverboardCooldownSec > 0}
-            className={`pointer-events-auto min-w-[128px] px-3.5 py-2.5 rounded-xl border text-xs font-semibold flex items-center justify-center gap-2 transition active:scale-95 ${
-              hud.hoverboardActiveSec > 0
-                ? 'bg-cyan-600/85 border-cyan-300 text-white'
-                : hud.hoverboardCooldownSec > 0
-                  ? 'bg-slate-950/85 border-slate-700 text-slate-400'
-                  : 'bg-slate-950/90 border-cyan-400/70 text-cyan-200 hover:bg-slate-900 shadow-lg'
-            }`}
+            className="pointer-events-auto w-14 h-14 rounded-full bg-slate-950/82 border-2 border-cyan-400/75 text-cyan-200 flex items-center justify-center shadow-[0_0_16px_rgba(34,211,238,0.35)] hover:bg-slate-900 active:scale-90 transition"
           >
-            {hud.hoverboardActiveSec > 0 ? (
-              <>
-                <Shield className="w-4 h-4 text-cyan-200" />
-                <span className="font-mono-num">{Math.ceil(hud.hoverboardActiveSec)}s</span>
-              </>
-            ) : hud.hoverboardCooldownSec > 0 ? (
-              <>
-                <Zap className="w-4 h-4 text-slate-500" />
-                <span className="font-mono-num">{Math.ceil(hud.hoverboardCooldownSec)}s</span>
-              </>
-            ) : (
-              <>
-                <Zap className="w-4 h-4 text-cyan-300" />
-                <span>{getHoverboardName(lang, selectedBoard)}</span>
-              </>
-            )}
+            <ArrowUp className="w-6 h-6 text-cyan-300" />
           </button>
+
+          {/* Right/Handed Cluster: Hoverboard Card above Slide Action Button */}
+          <div className="flex flex-col items-end gap-2.5">
+            <button
+              type="button"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                activateHoverboard();
+              }}
+              disabled={hud.hoverboardActiveSec > 0 || hud.hoverboardCooldownSec > 0}
+              className={`pointer-events-auto min-w-[116px] px-3 py-2 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition active:scale-95 ${
+                hud.hoverboardActiveSec > 0
+                  ? 'bg-cyan-600/90 border-cyan-300 text-white shadow-[0_0_14px_rgba(34,211,238,0.45)]'
+                  : hud.hoverboardCooldownSec > 0
+                    ? 'bg-slate-950/85 border-slate-700 text-slate-400'
+                    : 'bg-slate-950/88 border-cyan-400/70 text-cyan-200 hover:bg-slate-900 shadow-lg'
+              }`}
+            >
+              {hud.hoverboardActiveSec > 0 ? (
+                <>
+                  <Shield className="w-4 h-4 text-cyan-200" />
+                  <span className="font-mono-num">{Math.ceil(hud.hoverboardActiveSec)}s</span>
+                </>
+              ) : hud.hoverboardCooldownSec > 0 ? (
+                <>
+                  <Zap className="w-4 h-4 text-slate-500" />
+                  <span className="font-mono-num">{Math.ceil(hud.hoverboardCooldownSec)}s</span>
+                </>
+              ) : (
+                <>
+                  <Zap className="w-4 h-4 text-cyan-300" />
+                  <span className="truncate max-w-[96px]">{getHoverboardName(lang, selectedBoard)}</span>
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              aria-label={tr(lang, 'slide')}
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                triggerSlide();
+              }}
+              className="pointer-events-auto w-14 h-14 rounded-full bg-slate-950/82 border-2 border-sky-400/75 text-sky-200 flex items-center justify-center shadow-[0_0_16px_rgba(56,189,248,0.32)] hover:bg-slate-900 active:scale-90 transition"
+            >
+              <ArrowDown className="w-6 h-6 text-sky-300" />
+            </button>
+          </div>
         </div>
 
         {/* Pause Overlay Modal (No backdrop-blur over WebGL) */}

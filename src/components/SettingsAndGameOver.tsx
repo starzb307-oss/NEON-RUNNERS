@@ -110,28 +110,31 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               </button>
             </div>
 
-            {/* Graphics Quality */}
+            {/* Graphics Quality (High / Medium / Low) */}
             <div className="flex items-center justify-between gap-4">
               <span className="text-slate-200 font-semibold">{tr(lang, 'graphicsQuality')}</span>
-              <div className="flex gap-1.5 bg-slate-900 p-1 rounded-lg">
-                <button
-                  type="button"
-                  onClick={() => onUpdateSettings({ graphicsQuality: 'high' })}
-                  className={`px-3 py-1.5 rounded-md font-semibold ${
-                    s.graphicsQuality === 'high' ? 'bg-cyan-500 text-slate-950' : 'text-slate-300'
-                  }`}
-                >
-                  {tr(lang, 'qualityHigh')}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onUpdateSettings({ graphicsQuality: 'balanced' })}
-                  className={`px-3 py-1.5 rounded-md font-semibold ${
-                    s.graphicsQuality === 'balanced' ? 'bg-cyan-500 text-slate-950' : 'text-slate-300'
-                  }`}
-                >
-                  {tr(lang, 'qualityBalanced')}
-                </button>
+              <div className="flex gap-1 bg-slate-900 p-1 rounded-lg">
+                {(
+                  [
+                    ['high', tr(lang, 'qualityHigh')],
+                    ['medium', tr(lang, 'qualityMedium')],
+                    ['low', tr(lang, 'qualityLow')],
+                  ] as const
+                ).map(([q, label]) => (
+                  <button
+                    key={q}
+                    type="button"
+                    onClick={() => {
+                      audioManager.playClick();
+                      onUpdateSettings({ graphicsQuality: q });
+                    }}
+                    className={`px-2.5 py-1.5 rounded-md font-semibold transition ${
+                      s.graphicsQuality === q ? 'bg-cyan-500 text-slate-950' : 'text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
               </div>
             </div>
 

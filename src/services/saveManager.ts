@@ -142,6 +142,12 @@ function sanitizeSave(raw: unknown): PlayerSaveData {
     settings: {
       ...def.settings,
       ...(r.settings || {}),
+      graphicsQuality:
+        (r.settings?.graphicsQuality as string) === 'balanced'
+          ? 'medium'
+          : r.settings?.graphicsQuality === 'low' || r.settings?.graphicsQuality === 'medium'
+            ? r.settings.graphicsQuality
+            : 'high',
       hasSelectedLanguage: Boolean(r.settings?.hasSelectedLanguage),
       sfxEnabled: r.settings?.sfxEnabled !== undefined ? Boolean(r.settings.sfxEnabled) : true,
       sfxVolume: Math.max(0, Math.min(1, Number(r.settings?.sfxVolume ?? def.settings.sfxVolume))),
