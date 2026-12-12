@@ -36,7 +36,7 @@ sharedEnvTex = null;
       return null;
     }
   }
-  return sharedRenderer && sharedEnvTex
+  return sharedRenderer
     ? { renderer: sharedRenderer, envTex: sharedEnvTex }
     : null;
 }
