@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { CharacterDef, CrateDef, HoverboardDef } from '../types/game';
 import { buildCharacterRig3D, updateCharacterRigAnimation } from './characterRig3d';
 import { buildCrate3D } from './crate3d';
@@ -31,12 +30,8 @@ function ensureOffscreenRenderer(): {
       sharedRenderer.toneMappingExposure = 1.1;
       sharedRenderer.setPixelRatio(1);
       sharedRenderer.setSize(192, 192, false);
-
-      const pmrem = new THREE.PMREMGenerator(sharedRenderer);
-      const room = new RoomEnvironment();
-      sharedEnvTex = pmrem.fromScene(room, 0.04).texture;
-      room.dispose();
-      pmrem.dispose();
+sharedEnvTex = null;
+      
     } catch {
       return null;
     }
