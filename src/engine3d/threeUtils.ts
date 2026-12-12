@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 let cachedSoftwareGl: boolean | null = null;
 
@@ -64,14 +63,9 @@ export function createStudioRenderer(
 
   const applyEnvironment = (scene: THREE.Scene): THREE.Texture => {
     const pmrem = new THREE.PMREMGenerator(renderer);
-    const room = new RoomEnvironment();
-    const envTex = pmrem.fromScene(room, 0.04).texture;
-    scene.environment = envTex;
-    scene.environmentIntensity = 0.42;
-    room.dispose();
-    pmrem.dispose();
-    return envTex;
-  };
+    const light = new THREE.AmbientLight(0xffffff, 1.2);
+scene.add(light);
+return null as unknown as THREE.Texture;
 
   return { renderer, isSoftwareGl, maxAnisotropy, applyEnvironment };
 }
