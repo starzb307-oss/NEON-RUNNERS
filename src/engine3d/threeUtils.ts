@@ -62,11 +62,10 @@ export function createStudioRenderer(
   const maxAnisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy() || 1);
 
   const applyEnvironment = (scene: THREE.Scene): THREE.Texture => {
-    const pmrem = new THREE.PMREMGenerator(renderer);
     const light = new THREE.AmbientLight(0xffffff, 1.2);
 scene.add(light);
 return null as unknown as THREE.Texture;
-
+};
   return { renderer, isSoftwareGl, maxAnisotropy, applyEnvironment };
 }
 
