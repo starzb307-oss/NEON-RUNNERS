@@ -1,0 +1,6 @@
+{
+  "name": "NEON RUNNERS",
+  "description": "Futuristic 3-lane 2D endless runner game featuring 50 original characters, 20 hoverboards, 8 cosmic worlds, collectible words, reward crates, missions, and full English & Arabic support.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
