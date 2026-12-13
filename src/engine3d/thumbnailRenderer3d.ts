@@ -30,7 +30,9 @@ function ensureOffscreenRenderer(): {
       sharedRenderer.toneMappingExposure = 1.1;
       sharedRenderer.setPixelRatio(1);
       sharedRenderer.setSize(192, 192, false);
-sharedEnvTex = null;
+const data = new Uint8Array([255, 255, 255, 255]);
+sharedEnvTex = new THREE.DataTexture(data, 1, 1);
+sharedEnvTex.needsUpdate = true;
       
     } catch {
       return null;
